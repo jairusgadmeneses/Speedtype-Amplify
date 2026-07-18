@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { RotateCcw, Keyboard, Clock, Target, Zap } from 'lucide-react';
@@ -19,14 +19,14 @@ const THEME = {
 
 // ── Typing Texts Pool ────────────────────────────────────────────────
 const TYPING_TEXTS = [
-  "The quick brown fox jumps over the lazy dog near the riverbank while the sun sets behind the mountains casting long shadows across the valley floor.",
-  "Programming is the art of telling a computer what to do through carefully crafted instructions that follow precise syntax and logical structure.",
-  "Every great developer you know got there by solving problems they were unqualified to solve until they actually did it and learned from the experience.",
-  "The best way to predict the future is to invent it. Technology moves fast and those who adapt quickly will find themselves at the forefront of innovation.",
-  "Cloud computing has revolutionized the way businesses operate by providing scalable resources on demand without the need for massive upfront infrastructure investments.",
-  "Artificial intelligence and machine learning are transforming industries from healthcare to finance enabling unprecedented automation and data driven decision making.",
-  "Clean code always looks like it was written by someone who cares about their craft and takes pride in delivering quality software that others can easily understand.",
-  "The internet connects billions of people worldwide enabling instant communication access to information and opportunities that were unimaginable just a few decades ago.",
+  "The quick brown fox jumps over the lazy dog near the riverbank while the sun sets behind the mountains casting long shadows across the valley floor. This creates a serene atmosphere that invites reflection and peaceful contemplation of nature and its beauty.",
+  "Programming is the art of telling a computer what to do through carefully crafted instructions that follow precise syntax and logical structure. Good code reads like well written prose and is a joy to maintain and extend over time by any developer.",
+  "Every great developer you know got there by solving problems they were unqualified to solve until they actually did it and learned from the experience. The journey from beginner to expert is paved with countless hours of deliberate practice and deep focus.",
+  "The best way to predict the future is to invent it. Technology moves fast and those who adapt quickly will find themselves at the forefront of innovation. Stay curious, keep learning new skills, and never stop building amazing things that matter.",
+  "Cloud computing has revolutionized the way businesses operate by providing scalable resources on demand without the need for massive upfront infrastructure investments. This paradigm shift has enabled startups to compete with large enterprises globally.",
+  "Artificial intelligence and machine learning are transforming industries from healthcare to finance enabling unprecedented automation and data driven decision making. The possibilities are truly limitless and exciting to explore for everyone involved.",
+  "Clean code always looks like it was written by someone who cares about their craft and takes pride in delivering quality software that others can easily understand and maintain over the years. Readability counts more than cleverness.",
+  "The internet connects billions of people worldwide enabling instant communication access to information and opportunities that were unimaginable just a few decades ago. It has fundamentally changed how we live work and interact with each other daily.",
 ];
 
 // ── Types ────────────────────────────────────────────────────────────
@@ -107,11 +107,11 @@ function StatCard({ icon: Icon, label, value, suffix = '' }: {
   );
 }
 
-function CharSpan({ char, status, isActive }: {
+const CharSpan = React.forwardRef<HTMLSpanElement, {
   char: string;
   status: CharStatus;
   isActive: boolean;
-}) {
+}>(({ char, status, isActive }, ref) => {
   const color = status === 'correct'
     ? THEME.correct
     : status === 'incorrect'
@@ -120,6 +120,7 @@ function CharSpan({ char, status, isActive }: {
 
   return (
     <span
+      ref={ref}
       className="relative inline"
       style={{
         color,
@@ -138,7 +139,8 @@ function CharSpan({ char, status, isActive }: {
       )}
     </span>
   );
-}
+});
+CharSpan.displayName = 'CharSpan';
 
 function ResultsOverlay({ stats, onRestart }: {
   stats: TypingStats;
@@ -146,7 +148,7 @@ function ResultsOverlay({ stats, onRestart }: {
 }) {
   return (
     <div
-      className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-6 rounded-xl backdrop-blur-sm"
+      className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-6 rounded-xl backdrop-blur-sm overflow-hidden"
       style={{ backgroundColor: 'rgba(35, 47, 62, 0.92)' }}
     >
       <div className="flex items-center gap-2">
@@ -223,8 +225,9 @@ export default function TypingSpeedTest() {
 
   const inputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const textDisplayRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const activeCharRef = useRef<HTMLSpanElement>(null);
+  const activeCharElRef = useRef<HTMLSpanElement | null>(null);
   const tabPressedRef = useRef(false);
 
   // ── Timer Logic ──────────────────────────────────────────────────
@@ -392,12 +395,25 @@ export default function TypingSpeedTest() {
 
   // ── Scroll active character into view ────────────────────────────
   useEffect(() => {
-    if (activeCharRef.current && containerRef.current) {
-      const containerRect = containerRef.current.getBoundingClientRect();
-      const charRect = activeCharRef.current.getBoundingClientRect();
-      if (charRect.bottom > containerRect.bottom - 20) {
-        activeCharRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
+    const charEl = activeCharElRef.current;
+    const scroller = textDisplayRef.current;
+    if (!charEl || !scroller) return;
+
+    // Use getBoundingClientRect for reliable positioning of inline elements
+    const scrollerRect = scroller.getBoundingClientRect();
+    const charRect = charEl.getBoundingClientRect();
+    const padding = 8;
+
+    // Convert char position to content-relative offset
+    const charOffsetTop = charRect.top - scrollerRect.top + scroller.scrollTop;
+
+    // Character is below the visible area
+    if (charOffsetTop + charRect.height > scroller.scrollTop + scroller.clientHeight - padding) {
+      scroller.scrollTop = charOffsetTop - scroller.clientHeight / 2 + charRect.height / 2;
+    }
+    // Character is above the visible area
+    else if (charOffsetTop < scroller.scrollTop + padding) {
+      scroller.scrollTop = charOffsetTop - scroller.clientHeight / 2 + charRect.height / 2;
     }
   }, [game.currentIndex]);
 
@@ -467,7 +483,7 @@ export default function TypingSpeedTest() {
           {/* Typing Area */}
           <Card
             ref={containerRef}
-            className="relative cursor-text overflow-hidden transition-shadow duration-200 hover:shadow-lg focus-within:ring-2"
+            className="relative cursor-text transition-shadow duration-200 hover:shadow-lg focus-within:ring-2 gap-0 py-0"
             style={{
               backgroundColor: THEME.container,
               borderColor: THEME.border,
@@ -498,7 +514,8 @@ export default function TypingSpeedTest() {
 
               {/* Text Display */}
               <div
-                className="text-lg sm:text-xl leading-relaxed sm:leading-loose tracking-wide select-none font-mono max-h-64 overflow-y-auto custom-scrollbar"
+                ref={textDisplayRef}
+                className="text-lg sm:text-xl leading-relaxed sm:leading-loose tracking-wide select-none font-mono max-h-44 overflow-y-auto custom-scrollbar break-words"
                 style={{ color: THEME.textMuted }}
               >
                 {text.split('').map((char, index) => {
@@ -506,14 +523,13 @@ export default function TypingSpeedTest() {
                   return (
                     <CharSpan
                       key={`${textKey}-${index}`}
-                      char={char === ' ' ? '\u00A0' : char}
+                      ref={isActive ? activeCharElRef : undefined}
+                      char={char}
                       status={game.charStatuses[index]}
                       isActive={isActive}
                     />
                   );
                 })}
-                {/* Invisible element to anchor scroll */}
-                <span ref={activeCharRef} className="inline" />
               </div>
 
               {/* Hint text */}
